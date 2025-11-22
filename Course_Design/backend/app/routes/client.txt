@@ -1,0 +1,166 @@
+from flask import Blueprint, request, jsonify, session
+from app.utils.database import get_db_connection
+from app.utils.auth import login_required
+from datetime import datetime
+
+client_bp = Blueprint('client', __name__)
+
+@client_bp.route('/register', methods=['POST'])
+def register():
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "INSERT INTO users (username, password, email, phone, role) VALUES (%s, %s, %s, %s, 'client')"
+            cursor.execute(sql, (data['username'], data['password'], data.get('email'), data.get('phone')))
+            conn.commit()
+            return jsonify({'message': '注册成功'}), 201
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@client_bp.route('/login', methods=['POST'])
+def login():
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM users WHERE username=%s AND password=%s AND role='client' AND status='active'"
+            cursor.execute(sql, (data['username'], data['password']))
+            user = cursor.fetchone()
+            if user:
+                session['user_id'] = user['id']
+                session['role'] = user['role']
+                session['username'] = user['username']
+                return jsonify({'message': '登录成功', 'user': user}), 200
+            return jsonify({'error': '用户名或密码错误'}), 401
+    finally:
+        conn.close()
+
+@client_bp.route('/logout', methods=['POST'])
+def logout():
+    session.clear()
+    return jsonify({'message': '退出成功'}), 200
+
+@client_bp.route('/cars', methods=['GET'])
+def get_cars():
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            status = request.args.get('status', 'available')
+            sql = "SELECT c.*, s.name as store_name, s.address as store_address FROM cars c JOIN stores s ON c.store_id = s.id WHERE c.status=%s"
+            cursor.execute(sql, (status,))
+            cars = cursor.fetchall()
+            return jsonify(cars), 200
+    finally:
+        conn.close()
+
+@client_bp.route('/car/<int:car_id>', methods=['GET'])
+def get_car_detail(car_id):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT c.*, s.name as store_name, s.address as store_address, s.phone as store_phone FROM cars c JOIN stores s ON c.store_id = s.id WHERE c.id=%s"
+            cursor.execute(sql, (car_id,))
+            car = cursor.fetchone()
+            if car:
+                return jsonify(car), 200
+            return jsonify({'error': '车辆不存在'}), 404
+    finally:
+        conn.close()
+
+@client_bp.route('/orders', methods=['POST'])
+@login_required('client')
+def create_order():
+    data = request.json
+    client_id = session['user_id']
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            # 检查车辆是否可用
+            sql = "SELECT * FROM cars WHERE id=%s AND status='available'"
+            cursor.execute(sql, (data['car_id'],))
+            car = cursor.fetchone()
+            if not car:
+                return jsonify({'error': '车辆不可用'}), 400
+            
+            # 计算总价
+            start = datetime.strptime(data['start_date'], '%Y-%m-%d')
+            end = datetime.strptime(data['end_date'], '%Y-%m-%d')
+            days = (end - start).days + 1
+            if days <= 0:
+                return jsonify({'error': '日期选择错误'}), 400
+            total_price = float(car['daily_price']) * days
+            
+            # 创建订单
+            sql = """INSERT INTO orders (client_id, car_id, store_id, start_date, end_date, total_price)
+                     VALUES (%s, %s, %s, %s, %s, %s)"""
+            cursor.execute(sql, (client_id, data['car_id'], car['store_id'], 
+                                data['start_date'], data['end_date'], total_price))
+            order_id = cursor.lastrowid
+            
+            # 更新车辆状态
+            cursor.execute("UPDATE cars SET status='rented' WHERE id=%s", (data['car_id'],))
+            
+            # 记录状态变更
+            cursor.execute("""INSERT INTO order_status_log (order_id, new_status, operator_id, note)
+                              VALUES (%s, 'pending', %s, '客户创建订单')""", (order_id, client_id))
+            
+            conn.commit()
+            return jsonify({'message': '订单创建成功', 'order_id': order_id}), 201
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@client_bp.route('/my-orders', methods=['GET'])
+@login_required('client')
+def get_my_orders():
+    client_id = session['user_id']
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = """SELECT o.*, c.brand, c.model, c.plate_number, c.image_url, s.name as store_name
+                     FROM orders o
+                     JOIN cars c ON o.car_id = c.id
+                     JOIN stores s ON o.store_id = s.id
+                     WHERE o.client_id=%s ORDER BY o.created_at DESC"""
+            cursor.execute(sql, (client_id,))
+            orders = cursor.fetchall()
+            return jsonify(orders), 200
+    finally:
+        conn.close()
+
+@client_bp.route('/profile', methods=['GET'])
+@login_required('client')
+def get_profile():
+    user_id = session['user_id']
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT id, username, email, phone, created_at FROM users WHERE id=%s"
+            cursor.execute(sql, (user_id,))
+            user = cursor.fetchone()
+            return jsonify(user), 200
+    finally:
+        conn.close()
+
+@client_bp.route('/profile', methods=['PUT'])
+@login_required('client')
+def update_profile():
+    user_id = session['user_id']
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "UPDATE users SET email=%s, phone=%s WHERE id=%s"
+            cursor.execute(sql, (data.get('email'), data.get('phone'), user_id))
+            conn.commit()
+            return jsonify({'message': '更新成功'}), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+

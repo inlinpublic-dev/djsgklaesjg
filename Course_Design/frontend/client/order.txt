@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的订单 - 汽车租赁</title>
+    <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">汽车租赁</div>
+            <ul>
+                <li><a href="index.html">首页</a></li>
+                <li><a href="cars.html">车辆列表</a></li>
+                <li><a href="order.html">我的订单</a></li>
+                <li><a href="profile.html">个人中心</a></li>
+                <li><a href="login.html" id="loginLink">登录</a></li>
+                <li><a href="#" id="logoutBtn" style="display:none;">退出</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <h1>我的订单</h1>
+        <div id="alertContainer"></div>
+        
+        <!-- 创建订单表单 -->
+        <div class="form-container" id="createOrderForm" style="display:none;">
+            <h2>创建订单</h2>
+            <form id="orderForm">
+                <input type="hidden" id="carId" name="car_id">
+                <div class="form-group">
+                    <label>车辆信息</label>
+                    <div id="carInfo"></div>
+                </div>
+                <div class="form-group">
+                    <label for="start_date">开始日期</label>
+                    <input type="date" id="start_date" name="start_date" required>
+                </div>
+                <div class="form-group">
+                    <label for="end_date">结束日期</label>
+                    <input type="date" id="end_date" name="end_date" required>
+                </div>
+                <div class="form-group">
+                    <label>预计总价</label>
+                    <div id="totalPrice" style="font-size: 1.5rem; color: #e74c3c; font-weight: bold;">¥0</div>
+                </div>
+                <button type="submit" class="btn btn-success" style="width: 100%;">提交订单</button>
+                <button type="button" class="btn" onclick="cancelCreateOrder()" style="width: 100%; margin-top: 0.5rem;">取消</button>
+            </form>
+        </div>
+
+        <!-- 订单列表 -->
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>订单ID</th>
+                        <th>车辆信息</th>
+                        <th>门店</th>
+                        <th>开始日期</th>
+                        <th>结束日期</th>
+                        <th>总价</th>
+                        <th>状态</th>
+                        <th>创建时间</th>
+                    </tr>
+                </thead>
+                <tbody id="orderTableBody">
+                    <tr>
+                        <td colspan="8" style="text-align: center;">加载中...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 汽车租赁系统. All rights reserved.</p>
+    </footer>
+
+    <script src="../../js/api.js"></script>
+    <script src="../../js/client.js"></script>
+    <script>
+        // 检查URL参数，如果有car_id则显示创建订单表单
+        const urlParams = new URLSearchParams(window.location.search);
+        const carId = urlParams.get('car_id');
+        
+        if (carId) {
+            loadCarDetail(carId);
+            document.getElementById('createOrderForm').style.display = 'block';
+        } else {
+            loadOrders();
+        }
+
+        async function loadCarDetail(carId) {
+            try {
+                const car = await clientAPI.getCarDetail(carId);
+                document.getElementById('carId').value = carId;
+                document.getElementById('carInfo').innerHTML = `
+                    <p><strong>${car.brand} ${car.model}</strong></p>
+                    <p>车牌号: ${car.plate_number}</p>
+                    <p>日租金: ¥${car.daily_price}</p>
+                `;
+                
+                // 设置日期计算总价
+                const startDateInput = document.getElementById('start_date');
+                const endDateInput = document.getElementById('end_date');
+                
+                const updatePrice = () => {
+                    if (startDateInput.value && endDateInput.value) {
+                        const start = new Date(startDateInput.value);
+                        const end = new Date(endDateInput.value);
+                        const days = Math.max(0, Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1);
+                        const total = days * parseFloat(car.daily_price);
+                        document.getElementById('totalPrice').textContent = `¥${total.toFixed(2)}`;
+                    }
+                };
+                
+                startDateInput.addEventListener('change', updatePrice);
+                endDateInput.addEventListener('change', updatePrice);
+                
+                // 设置最小日期为今天
+                const today = new Date().toISOString().split('T')[0];
+                startDateInput.min = today;
+                endDateInput.min = today;
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载车辆信息失败: ${error.message}</div>`;
+            }
+        }
+
+        document.getElementById('orderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = {
+                car_id: parseInt(document.getElementById('carId').value),
+                start_date: document.getElementById('start_date').value,
+                end_date: document.getElementById('end_date').value
+            };
+
+            try {
+                await clientAPI.createOrder(formData);
+                document.getElementById('alertContainer').innerHTML = 
+                    '<div class="alert alert-success">订单创建成功！</div>';
+                document.getElementById('createOrderForm').style.display = 'none';
+                loadOrders();
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        });
+
+        function cancelCreateOrder() {
+            document.getElementById('createOrderForm').style.display = 'none';
+            window.location.href = 'order.html';
+        }
+
+        async function loadOrders() {
+            try {
+                const orders = await clientAPI.getMyOrders();
+                const tbody = document.getElementById('orderTableBody');
+                
+                if (orders.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center;">暂无订单</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = orders.map(order => {
+                    const statusClass = `status-${order.status}`;
+                    const statusText = {
+                        'pending': '待确认',
+                        'confirmed': '已确认',
+                        'active': '进行中',
+                        'completed': '已完成',
+                        'cancelled': '已取消'
+                    }[order.status] || order.status;
+                    
+                    return `
+                        <tr>
+                            <td>${order.id}</td>
+                            <td>${order.brand} ${order.model}<br>${order.plate_number}</td>
+                            <td>${order.store_name}</td>
+                            <td>${order.start_date}</td>
+                            <td>${order.end_date}</td>
+                            <td>¥${order.total_price}</td>
+                            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                            <td>${new Date(order.created_at).toLocaleString('zh-CN')}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载订单失败: ${error.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
+

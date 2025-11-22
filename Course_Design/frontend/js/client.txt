@@ -1,0 +1,37 @@
+// 客户端通用功能
+document.addEventListener('DOMContentLoaded', () => {
+    // 检查登录状态
+    checkLoginStatus();
+    
+    // 退出登录
+    const logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await clientAPI.logout();
+                window.location.href = 'login.html';
+            } catch (error) {
+                console.error('退出失败:', error);
+            }
+        });
+    }
+});
+
+async function checkLoginStatus() {
+    try {
+        await clientAPI.getProfile();
+        // 已登录，显示退出按钮
+        const logoutBtn = document.getElementById('logoutBtn');
+        const loginLink = document.getElementById('loginLink');
+        if (logoutBtn) logoutBtn.style.display = 'block';
+        if (loginLink) loginLink.style.display = 'none';
+    } catch (error) {
+        // 未登录，显示登录链接
+        const logoutBtn = document.getElementById('logoutBtn');
+        const loginLink = document.getElementById('loginLink');
+        if (logoutBtn) logoutBtn.style.display = 'none';
+        if (loginLink) loginLink.style.display = 'block';
+    }
+}
+

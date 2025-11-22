@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统统计 - 汽车租赁</title>
+    <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">系统管理后台</div>
+            <ul>
+                <li><a href="index.html">首页</a></li>
+                <li><a href="users_manage.html">用户管理</a></li>
+                <li><a href="stores_manage.html">门店管理</a></li>
+                <li><a href="system_stats.html">系统统计</a></li>
+                <li><a href="#" id="logoutBtn">退出</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <h1>系统统计</h1>
+        <div id="alertContainer"></div>
+        
+        <div class="stats-grid" id="statsGrid">
+            <!-- 统计数据将在这里动态加载 -->
+        </div>
+
+        <h2 style="margin-top: 3rem;">订单列表</h2>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>订单ID</th>
+                        <th>车辆信息</th>
+                        <th>客户</th>
+                        <th>门店</th>
+                        <th>开始日期</th>
+                        <th>结束日期</th>
+                        <th>总价</th>
+                        <th>状态</th>
+                        <th>创建时间</th>
+                    </tr>
+                </thead>
+                <tbody id="orderTableBody">
+                    <tr>
+                        <td colspan="9" style="text-align: center;">加载中...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 汽车租赁系统. All rights reserved.</p>
+    </footer>
+
+    <script src="../../js/api.js"></script>
+    <script>
+        async function loadStats() {
+            try {
+                const stats = await adminAPI.getStats();
+                document.getElementById('statsGrid').innerHTML = `
+                    <div class="stat-card">
+                        <div class="stat-label">总用户数</div>
+                        <div class="stat-value">${stats.total_users}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">客户数</div>
+                        <div class="stat-value">${stats.total_clients}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">门店数</div>
+                        <div class="stat-value">${stats.total_stores}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">总车辆数</div>
+                        <div class="stat-value">${stats.total_cars}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">可用车辆</div>
+                        <div class="stat-value">${stats.available_cars}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">总订单数</div>
+                        <div class="stat-value">${stats.total_orders}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">待处理订单</div>
+                        <div class="stat-value">${stats.pending_orders}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">进行中订单</div>
+                        <div class="stat-value">${stats.active_orders}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">总收入</div>
+                        <div class="stat-value">¥${stats.total_revenue.toFixed(2)}</div>
+                    </div>
+                `;
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载统计数据失败: ${error.message}</div>`;
+            }
+        }
+
+        async function loadOrders() {
+            try {
+                const orders = await adminAPI.getAllOrders();
+                const tbody = document.getElementById('orderTableBody');
+                
+                if (orders.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="9" style="text-align: center;">暂无订单</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = orders.map(order => {
+                    const statusClass = `status-${order.status}`;
+                    const statusText = {
+                        'pending': '待确认',
+                        'confirmed': '已确认',
+                        'active': '进行中',
+                        'completed': '已完成',
+                        'cancelled': '已取消'
+                    }[order.status] || order.status;
+                    
+                    return `
+                        <tr>
+                            <td>${order.id}</td>
+                            <td>${order.brand} ${order.model}<br>${order.plate_number}</td>
+                            <td>${order.client_name}</td>
+                            <td>${order.store_name}</td>
+                            <td>${order.start_date}</td>
+                            <td>${order.end_date}</td>
+                            <td>¥${order.total_price}</td>
+                            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                            <td>${new Date(order.created_at).toLocaleString('zh-CN')}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载订单失败: ${error.message}</div>`;
+            }
+        }
+
+        loadStats();
+        loadOrders();
+    </script>
+</body>
+</html>
+

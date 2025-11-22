@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>门店管理 - 汽车租赁</title>
+    <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">系统管理后台</div>
+            <ul>
+                <li><a href="index.html">首页</a></li>
+                <li><a href="users_manage.html">用户管理</a></li>
+                <li><a href="stores_manage.html">门店管理</a></li>
+                <li><a href="system_stats.html">系统统计</a></li>
+                <li><a href="#" id="logoutBtn">退出</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <h1>门店管理</h1>
+        <div id="alertContainer"></div>
+        <button class="btn btn-success" onclick="showAddStoreForm()" style="margin-bottom: 1rem;">添加门店</button>
+
+        <!-- 添加/编辑门店表单 -->
+        <div class="form-container" id="storeFormContainer" style="display:none;">
+            <h2 id="formTitle">添加门店</h2>
+            <form id="storeForm">
+                <input type="hidden" id="storeId">
+                <div class="form-group">
+                    <label for="name">门店名称</label>
+                    <input type="text" id="name" required>
+                </div>
+                <div class="form-group">
+                    <label for="address">地址</label>
+                    <textarea id="address"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="phone">电话</label>
+                    <input type="tel" id="phone">
+                </div>
+                <div class="form-group">
+                    <label for="manager_id">管理员ID</label>
+                    <input type="number" id="manager_id">
+                </div>
+                <div class="form-group">
+                    <label for="status">状态</label>
+                    <select id="status">
+                        <option value="active">正常</option>
+                        <option value="inactive">停用</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-success" style="width: 100%;">保存</button>
+                <button type="button" class="btn" onclick="hideStoreForm()" style="width: 100%; margin-top: 0.5rem;">取消</button>
+            </form>
+        </div>
+
+        <!-- 门店列表 -->
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>门店名称</th>
+                        <th>地址</th>
+                        <th>电话</th>
+                        <th>管理员</th>
+                        <th>状态</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="storeTableBody">
+                    <tr>
+                        <td colspan="8" style="text-align: center;">加载中...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 汽车租赁系统. All rights reserved.</p>
+    </footer>
+
+    <script src="../../js/api.js"></script>
+    <script>
+        async function loadStores() {
+            try {
+                const stores = await adminAPI.getStores();
+                const tbody = document.getElementById('storeTableBody');
+                
+                if (stores.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center;">暂无门店</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = stores.map(store => {
+                    const statusClass = store.status === 'active' ? 'status-available' : 'status-rented';
+                    const statusText = store.status === 'active' ? '正常' : '停用';
+                    
+                    return `
+                        <tr>
+                            <td>${store.id}</td>
+                            <td>${store.name}</td>
+                            <td>${store.address || '-'}</td>
+                            <td>${store.phone || '-'}</td>
+                            <td>${store.manager_name || '-'}</td>
+                            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                            <td>${new Date(store.created_at).toLocaleString('zh-CN')}</td>
+                            <td>
+                                <button class="btn btn-warning" onclick="editStore(${store.id})">编辑</button>
+                                <button class="btn btn-danger" onclick="deleteStore(${store.id})">删除</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载门店失败: ${error.message}</div>`;
+            }
+        }
+
+        function showAddStoreForm() {
+            document.getElementById('formTitle').textContent = '添加门店';
+            document.getElementById('storeForm').reset();
+            document.getElementById('storeId').value = '';
+            document.getElementById('storeFormContainer').style.display = 'block';
+        }
+
+        function hideStoreForm() {
+            document.getElementById('storeFormContainer').style.display = 'none';
+        }
+
+        async function editStore(storeId) {
+            try {
+                const stores = await adminAPI.getStores();
+                const store = stores.find(s => s.id === storeId);
+                if (store) {
+                    document.getElementById('formTitle').textContent = '编辑门店';
+                    document.getElementById('storeId').value = store.id;
+                    document.getElementById('name').value = store.name;
+                    document.getElementById('address').value = store.address || '';
+                    document.getElementById('phone').value = store.phone || '';
+                    document.getElementById('manager_id').value = store.manager_id || '';
+                    document.getElementById('status').value = store.status;
+                    document.getElementById('storeFormContainer').style.display = 'block';
+                }
+            } catch (error) {
+                alert('加载门店信息失败: ' + error.message);
+            }
+        }
+
+        async function deleteStore(storeId) {
+            if (!confirm('确定要删除这个门店吗？')) return;
+            
+            try {
+                await adminAPI.deleteStore(storeId);
+                document.getElementById('alertContainer').innerHTML = 
+                    '<div class="alert alert-success">删除成功！</div>';
+                loadStores();
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        }
+
+        document.getElementById('storeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const storeId = document.getElementById('storeId').value;
+            const formData = {
+                name: document.getElementById('name').value,
+                address: document.getElementById('address').value,
+                phone: document.getElementById('phone').value,
+                manager_id: document.getElementById('manager_id').value ? parseInt(document.getElementById('manager_id').value) : null,
+                status: document.getElementById('status').value
+            };
+
+            try {
+                if (storeId) {
+                    await adminAPI.updateStore(storeId, formData);
+                    document.getElementById('alertContainer').innerHTML = 
+                        '<div class="alert alert-success">更新成功！</div>';
+                } else {
+                    await adminAPI.addStore(formData);
+                    document.getElementById('alertContainer').innerHTML = 
+                        '<div class="alert alert-success">添加成功！</div>';
+                }
+                hideStoreForm();
+                loadStores();
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        });
+
+        loadStores();
+    </script>
+</body>
+</html>
+

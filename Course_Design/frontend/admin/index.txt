@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统管理 - 汽车租赁</title>
+    <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">系统管理后台</div>
+            <ul>
+                <li><a href="index.html">首页</a></li>
+                <li><a href="users_manage.html">用户管理</a></li>
+                <li><a href="stores_manage.html">门店管理</a></li>
+                <li><a href="system_stats.html">系统统计</a></li>
+                <li><a href="#" id="logoutBtn">退出</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <h1>系统管理首页</h1>
+        <div class="stats-grid" id="statsGrid">
+            <!-- 统计数据将在这里动态加载 -->
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 汽车租赁系统. All rights reserved.</p>
+    </footer>
+
+    <script src="../../js/api.js"></script>
+    <script>
+        async function loadStats() {
+            try {
+                const stats = await adminAPI.getStats();
+                document.getElementById('statsGrid').innerHTML = `
+                    <div class="stat-card">
+                        <div class="stat-label">总用户数</div>
+                        <div class="stat-value">${stats.total_users}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">客户数</div>
+                        <div class="stat-value">${stats.total_clients}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">门店数</div>
+                        <div class="stat-value">${stats.total_stores}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">总车辆数</div>
+                        <div class="stat-value">${stats.total_cars}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">可用车辆</div>
+                        <div class="stat-value">${stats.available_cars}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">总订单数</div>
+                        <div class="stat-value">${stats.total_orders}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">待处理订单</div>
+                        <div class="stat-value">${stats.pending_orders}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">总收入</div>
+                        <div class="stat-value">¥${stats.total_revenue.toFixed(2)}</div>
+                    </div>
+                `;
+            } catch (error) {
+                console.error('加载统计数据失败:', error);
+                window.location.href = 'login.html';
+            }
+        }
+
+        document.getElementById('logoutBtn').addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await adminAPI.logout();
+                window.location.href = 'login.html';
+            } catch (error) {
+                console.error('退出失败:', error);
+            }
+        });
+
+        loadStats();
+    </script>
+</body>
+</html>
+

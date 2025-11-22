@@ -1,0 +1,154 @@
+const API_BASE_URL = 'http://localhost:5000/api';
+
+// 通用请求函数
+async function apiRequest(endpoint, options = {}) {
+    const url = `${API_BASE_URL}${endpoint}`;
+    const config = {
+        credentials: 'include',
+        headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+        },
+        ...options
+    };
+
+    if (config.body && typeof config.body === 'object') {
+        config.body = JSON.stringify(config.body);
+    }
+
+    try {
+        const response = await fetch(url, config);
+        const data = await response.json();
+        
+        if (!response.ok) {
+            throw new Error(data.error || '请求失败');
+        }
+        
+        return data;
+    } catch (error) {
+        console.error('API请求错误:', error);
+        throw error;
+    }
+}
+
+// 客户端API
+const clientAPI = {
+    register: (data) => apiRequest('/client/register', {
+        method: 'POST',
+        body: data
+    }),
+    
+    login: (data) => apiRequest('/client/login', {
+        method: 'POST',
+        body: data
+    }),
+    
+    logout: () => apiRequest('/client/logout', {
+        method: 'POST'
+    }),
+    
+    getCars: (status = 'available') => apiRequest(`/client/cars?status=${status}`),
+    
+    getCarDetail: (carId) => apiRequest(`/client/car/${carId}`),
+    
+    createOrder: (data) => apiRequest('/client/orders', {
+        method: 'POST',
+        body: data
+    }),
+    
+    getMyOrders: () => apiRequest('/client/my-orders'),
+    
+    getProfile: () => apiRequest('/client/profile'),
+    
+    updateProfile: (data) => apiRequest('/client/profile', {
+        method: 'PUT',
+        body: data
+    })
+};
+
+// 门店API
+const storeAPI = {
+    login: (data) => apiRequest('/store/login', {
+        method: 'POST',
+        body: data
+    }),
+    
+    logout: () => apiRequest('/store/logout', {
+        method: 'POST'
+    }),
+    
+    getCars: () => apiRequest('/store/cars'),
+    
+    addCar: (data) => apiRequest('/store/cars', {
+        method: 'POST',
+        body: data
+    }),
+    
+    updateCar: (carId, data) => apiRequest(`/store/cars/${carId}`, {
+        method: 'PUT',
+        body: data
+    }),
+    
+    deleteCar: (carId) => apiRequest(`/store/cars/${carId}`, {
+        method: 'DELETE'
+    }),
+    
+    getOrders: () => apiRequest('/store/orders'),
+    
+    confirmOrder: (orderId) => apiRequest(`/store/orders/${orderId}/confirm`, {
+        method: 'POST'
+    }),
+    
+    cancelOrder: (orderId) => apiRequest(`/store/orders/${orderId}/cancel`, {
+        method: 'POST'
+    }),
+    
+    getStats: () => apiRequest('/store/stats'),
+    
+    getStoreInfo: () => apiRequest('/store/info'),
+    
+    updateStoreInfo: (data) => apiRequest('/store/info', {
+        method: 'PUT',
+        body: data
+    })
+};
+
+// 管理员API
+const adminAPI = {
+    login: (data) => apiRequest('/admin/login', {
+        method: 'POST',
+        body: data
+    }),
+    
+    logout: () => apiRequest('/admin/logout', {
+        method: 'POST'
+    }),
+    
+    getUsers: (role) => apiRequest(role ? `/admin/users?role=${role}` : '/admin/users'),
+    
+    updateUserStatus: (userId, status) => apiRequest(`/admin/users/${userId}/status`, {
+        method: 'PUT',
+        body: { status }
+    }),
+    
+    getStores: () => apiRequest('/admin/stores'),
+    
+    addStore: (data) => apiRequest('/admin/stores', {
+        method: 'POST',
+        body: data
+    }),
+    
+    updateStore: (storeId, data) => apiRequest(`/admin/stores/${storeId}`, {
+        method: 'PUT',
+        body: data
+    }),
+    
+    deleteStore: (storeId) => apiRequest(`/admin/stores/${storeId}`, {
+        method: 'DELETE'
+    }),
+    
+    getStats: () => apiRequest('/admin/stats'),
+    
+    getAllOrders: () => apiRequest('/admin/orders')
+};
+

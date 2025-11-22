@@ -1,0 +1,184 @@
+from flask import Blueprint, request, jsonify, session
+from app.utils.database import get_db_connection
+from app.utils.auth import login_required
+
+admin_bp = Blueprint('admin', __name__)
+
+@admin_bp.route('/login', methods=['POST'])
+def login():
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM users WHERE username=%s AND password=%s AND role='admin' AND status='active'"
+            cursor.execute(sql, (data['username'], data['password']))
+            user = cursor.fetchone()
+            if user:
+                session['user_id'] = user['id']
+                session['role'] = user['role']
+                session['username'] = user['username']
+                return jsonify({'message': '登录成功', 'user': user}), 200
+            return jsonify({'error': '用户名或密码错误'}), 401
+    finally:
+        conn.close()
+
+@admin_bp.route('/logout', methods=['POST'])
+def logout():
+    session.clear()
+    return jsonify({'message': '退出成功'}), 200
+
+@admin_bp.route('/users', methods=['GET'])
+@login_required('admin')
+def get_users():
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            role = request.args.get('role')
+            if role:
+                sql = "SELECT id, username, email, phone, role, status, created_at FROM users WHERE role=%s ORDER BY created_at DESC"
+                cursor.execute(sql, (role,))
+            else:
+                sql = "SELECT id, username, email, phone, role, status, created_at FROM users ORDER BY created_at DESC"
+                cursor.execute(sql)
+            users = cursor.fetchall()
+            return jsonify(users), 200
+    finally:
+        conn.close()
+
+@admin_bp.route('/users/<int:user_id>/status', methods=['PUT'])
+@login_required('admin')
+def update_user_status(user_id):
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "UPDATE users SET status=%s WHERE id=%s"
+            cursor.execute(sql, (data['status'], user_id))
+            conn.commit()
+            return jsonify({'message': '状态更新成功'}), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@admin_bp.route('/stores', methods=['GET'])
+@login_required('admin')
+def get_stores():
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = """SELECT s.*, u.username as manager_name FROM stores s 
+                     LEFT JOIN users u ON s.manager_id = u.id 
+                     ORDER BY s.created_at DESC"""
+            cursor.execute(sql)
+            stores = cursor.fetchall()
+            return jsonify(stores), 200
+    finally:
+        conn.close()
+
+@admin_bp.route('/stores', methods=['POST'])
+@login_required('admin')
+def add_store():
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = """INSERT INTO stores (name, address, phone, manager_id, status)
+                     VALUES (%s, %s, %s, %s, %s)"""
+            cursor.execute(sql, (data['name'], data.get('address'), data.get('phone'),
+                                data.get('manager_id'), data.get('status', 'active')))
+            conn.commit()
+            return jsonify({'message': '门店添加成功'}), 201
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@admin_bp.route('/stores/<int:store_id>', methods=['PUT'])
+@login_required('admin')
+def update_store(store_id):
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = """UPDATE stores SET name=%s, address=%s, phone=%s, manager_id=%s, status=%s WHERE id=%s"""
+            cursor.execute(sql, (data.get('name'), data.get('address'), data.get('phone'),
+                                data.get('manager_id'), data.get('status'), store_id))
+            conn.commit()
+            return jsonify({'message': '门店更新成功'}), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@admin_bp.route('/stores/<int:store_id>', methods=['DELETE'])
+@login_required('admin')
+def delete_store(store_id):
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            # 检查是否有车辆
+            cursor.execute("SELECT COUNT(*) as count FROM cars WHERE store_id=%s", (store_id,))
+            if cursor.fetchone()['count'] > 0:
+                return jsonify({'error': '该门店还有车辆，无法删除'}), 400
+            cursor.execute("DELETE FROM stores WHERE id=%s", (store_id,))
+            conn.commit()
+            return jsonify({'message': '门店删除成功'}), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@admin_bp.route('/stats', methods=['GET'])
+@login_required('admin')
+def get_stats():
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            stats = {}
+            # 用户统计
+            cursor.execute("SELECT COUNT(*) as total FROM users")
+            stats['total_users'] = cursor.fetchone()['total']
+            cursor.execute("SELECT COUNT(*) as clients FROM users WHERE role='client'")
+            stats['total_clients'] = cursor.fetchone()['clients']
+            # 门店统计
+            cursor.execute("SELECT COUNT(*) as total FROM stores")
+            stats['total_stores'] = cursor.fetchone()['total']
+            # 车辆统计
+            cursor.execute("SELECT COUNT(*) as total FROM cars")
+            stats['total_cars'] = cursor.fetchone()['total']
+            cursor.execute("SELECT COUNT(*) as available FROM cars WHERE status='available'")
+            stats['available_cars'] = cursor.fetchone()['available']
+            # 订单统计
+            cursor.execute("SELECT COUNT(*) as total FROM orders")
+            stats['total_orders'] = cursor.fetchone()['total']
+            cursor.execute("SELECT COUNT(*) as pending FROM orders WHERE status='pending'")
+            stats['pending_orders'] = cursor.fetchone()['pending']
+            cursor.execute("SELECT COUNT(*) as active FROM orders WHERE status='active'")
+            stats['active_orders'] = cursor.fetchone()['active']
+            # 收入统计
+            cursor.execute("SELECT SUM(total_price) as revenue FROM orders WHERE status='completed'")
+            result = cursor.fetchone()
+            stats['total_revenue'] = float(result['revenue']) if result['revenue'] else 0
+            return jsonify(stats), 200
+    finally:
+        conn.close()
+
+@admin_bp.route('/orders', methods=['GET'])
+@login_required('admin')
+def get_all_orders():
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = """SELECT o.*, c.brand, c.model, c.plate_number, u.username as client_name, s.name as store_name
+                     FROM orders o
+                     JOIN cars c ON o.car_id = c.id
+                     JOIN users u ON o.client_id = u.id
+                     JOIN stores s ON o.store_id = s.id
+                     ORDER BY o.created_at DESC"""
+            cursor.execute(sql)
+            orders = cursor.fetchall()
+            return jsonify(orders), 200
+    finally:
+        conn.close()
+

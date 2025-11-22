@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户管理 - 汽车租赁</title>
+    <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">系统管理后台</div>
+            <ul>
+                <li><a href="index.html">首页</a></li>
+                <li><a href="users_manage.html">用户管理</a></li>
+                <li><a href="stores_manage.html">门店管理</a></li>
+                <li><a href="system_stats.html">系统统计</a></li>
+                <li><a href="#" id="logoutBtn">退出</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <h1>用户管理</h1>
+        <div id="alertContainer"></div>
+        <div style="margin-bottom: 1rem;">
+            <label>筛选角色: </label>
+            <select id="roleFilter" onchange="loadUsers()">
+                <option value="">全部</option>
+                <option value="client">客户</option>
+                <option value="store">门店</option>
+                <option value="admin">管理员</option>
+            </select>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>用户名</th>
+                        <th>邮箱</th>
+                        <th>手机号</th>
+                        <th>角色</th>
+                        <th>状态</th>
+                        <th>注册时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="userTableBody">
+                    <tr>
+                        <td colspan="8" style="text-align: center;">加载中...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 汽车租赁系统. All rights reserved.</p>
+    </footer>
+
+    <script src="../../js/api.js"></script>
+    <script>
+        async function loadUsers() {
+            try {
+                const role = document.getElementById('roleFilter').value;
+                const users = await adminAPI.getUsers(role);
+                const tbody = document.getElementById('userTableBody');
+                
+                if (users.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center;">暂无用户</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = users.map(user => {
+                    const roleText = {
+                        'client': '客户',
+                        'store': '门店',
+                        'admin': '管理员'
+                    }[user.role] || user.role;
+                    
+                    const statusClass = user.status === 'active' ? 'status-available' : 'status-rented';
+                    const statusText = user.status === 'active' ? '正常' : '禁用';
+                    
+                    const actionBtn = user.status === 'active' 
+                        ? `<button class="btn btn-danger" onclick="updateUserStatus(${user.id}, 'inactive')">禁用</button>`
+                        : `<button class="btn btn-success" onclick="updateUserStatus(${user.id}, 'active')">启用</button>`;
+                    
+                    return `
+                        <tr>
+                            <td>${user.id}</td>
+                            <td>${user.username}</td>
+                            <td>${user.email || '-'}</td>
+                            <td>${user.phone || '-'}</td>
+                            <td>${roleText}</td>
+                            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                            <td>${new Date(user.created_at).toLocaleString('zh-CN')}</td>
+                            <td>${actionBtn}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载用户失败: ${error.message}</div>`;
+            }
+        }
+
+        async function updateUserStatus(userId, status) {
+            const action = status === 'active' ? '启用' : '禁用';
+            if (!confirm(`确定要${action}这个用户吗？`)) return;
+            
+            try {
+                await adminAPI.updateUserStatus(userId, status);
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-success">${action}成功！</div>`;
+                loadUsers();
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        }
+
+        loadUsers();
+    </script>
+</body>
+</html>
+

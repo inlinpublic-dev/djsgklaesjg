@@ -1,0 +1,22 @@
+from flask import Flask
+from flask_cors import CORS
+from app.routes.client import client_bp
+from app.routes.store import store_bp
+from app.routes.admin import admin_bp
+
+app = Flask(__name__)
+app.config.from_object('app.config.Config')
+CORS(app, supports_credentials=True)
+
+# 注册蓝图
+app.register_blueprint(client_bp, url_prefix='/api/client')
+app.register_blueprint(store_bp, url_prefix='/api/store')
+app.register_blueprint(admin_bp, url_prefix='/api/admin')
+
+@app.route('/')
+def index():
+    return {'message': 'Car Rental API', 'version': '1.0'}
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)
+

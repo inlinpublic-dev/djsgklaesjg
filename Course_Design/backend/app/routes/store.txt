@@ -1,0 +1,322 @@
+from flask import Blueprint, request, jsonify, session
+from app.utils.database import get_db_connection
+from app.utils.auth import login_required
+import traceback
+
+store_bp = Blueprint('store', __name__)
+
+@store_bp.route('/login', methods=['POST'])
+def login():
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM users WHERE username=%s AND password=%s AND role='store' AND status='active'"
+            cursor.execute(sql, (data['username'], data['password']))
+            user = cursor.fetchone()
+            if user:
+                # 获取门店信息
+                sql = "SELECT * FROM stores WHERE manager_id=%s"
+                cursor.execute(sql, user['id'])
+                store = cursor.fetchone()
+                if store:
+                    session['user_id'] = user['id']
+                    session['role'] = user['role']
+                    session['store_id'] = store['id']
+                    session['username'] = user['username']
+                    return jsonify({'message': '登录成功',
+                                    'user': str(user), 'store': str(store)
+                                    }), 200
+                return jsonify({'error': '未找到关联门店'}), 404
+            return jsonify({'error': '用户名或密码错误'}), 401
+    except Exception as e:
+        return jsonify({'error': [str(e), traceback.format_exc()]}), 401
+    finally:
+        conn.close()
+
+@store_bp.route('/logout', methods=['POST'])
+def logout():
+    session.clear()
+    return jsonify({'message': '退出成功'}), 200
+
+@store_bp.route('/cars', methods=['GET'])
+@login_required('store')
+def get_cars():
+    store_id = session.get('store_id')
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM cars WHERE store_id=%s ORDER BY created_at DESC"
+            cursor.execute(sql, (store_id,))
+            cars = cursor.fetchall()
+            return jsonify(cars), 200
+    finally:
+        conn.close()
+
+@store_bp.route('/cars', methods=['POST'])
+@login_required('store')
+def add_car():
+    store_id = session.get('store_id')
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = """INSERT INTO cars (store_id, brand, model, plate_number, color, seat_count, daily_price, status, image_url, description)
+                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+            cursor.execute(sql, (store_id, data['brand'], data['model'], data['plate_number'],
+                                data.get('color'), data.get('seat_count'), data['daily_price'],
+                                data.get('status', 'available'), data.get('image_url'), data.get('description')))
+            conn.commit()
+            return jsonify({'message': '车辆添加成功'}), 201
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@store_bp.route('/cars/<int:car_id>', methods=['PUT'])
+@login_required('store')
+def update_car(car_id):
+    store_id = session.get('store_id')
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            # 检查车辆是否属于该门店
+            sql = "SELECT * FROM cars WHERE id=%s AND store_id=%s"
+            cursor.execute(sql, (car_id, store_id))
+            car = cursor.fetchone()
+            if not car:
+                return jsonify({'error': '车辆不存在或无权限'}), 404
+            
+            sql = """UPDATE cars SET brand=%s, model=%s, plate_number=%s, color=%s, seat_count=%s, 
+                     daily_price=%s, status=%s, image_url=%s, description=%s WHERE id=%s"""
+            cursor.execute(sql, (data.get('brand'), data.get('model'), data.get('plate_number'),
+                                data.get('color'), data.get('seat_count'), data.get('daily_price'),
+                                data.get('status'), data.get('image_url'), data.get('description'), car_id))
+            conn.commit()
+            return jsonify({'message': '车辆更新成功'}), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@store_bp.route('/cars/<int:car_id>', methods=['DELETE'])
+@login_required('store')
+def delete_car(car_id):
+    store_id = session.get('store_id')
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM cars WHERE id=%s AND store_id=%s"
+            cursor.execute(sql, (car_id, store_id))
+            car = cursor.fetchone()
+            if not car:
+                return jsonify({'error': '车辆不存在或无权限'}), 404
+            
+            # 检查是否有未完成的订单
+            sql = "SELECT * FROM orders WHERE car_id=%s AND status IN ('pending', 'confirmed', 'active')"
+            cursor.execute(sql, (car_id,))
+            if cursor.fetchone():
+                return jsonify({'error': '该车辆有未完成的订单，无法删除'}), 400
+            
+            cursor.execute("DELETE FROM cars WHERE id=%s", (car_id,))
+            conn.commit()
+            return jsonify({'message': '车辆删除成功'}), 200
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@store_bp.route('/orders', methods=['GET'])
+@login_required('store')
+def get_orders():
+    store_id = session.get('store_id')
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = """SELECT o.*, c.brand, c.model, c.plate_number, u.username as client_name, u.phone as client_phone
+                     FROM orders o
+                     JOIN cars c ON o.car_id = c.id
+                     JOIN users u ON o.client_id = u.id
+                     WHERE o.store_id=%s ORDER BY o.created_at DESC"""
+            cursor.execute(sql, (store_id,))
+            orders = cursor.fetchall()
+            return jsonify(orders), 200
+    finally:
+        conn.close()
+
+@store_bp.route('/orders/<int:order_id>/confirm', methods=['POST'])
+@login_required('store')
+def confirm_order(order_id):
+    store_id = session.get('store_id')
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM orders WHERE id=%s AND store_id=%s"
+            cursor.execute(sql, (order_id, store_id))
+            order = cursor.fetchone()
+            if not order:
+                return jsonify({'error': '订单不存在或无权限'}), 404
+            
+            if order['status'] != 'pending':
+                return jsonify({'error': '订单状态不允许此操作'}), 400
+            
+            old_status = order['status']
+            cursor.execute("UPDATE orders SET status='confirmed' WHERE id=%s", (order_id,))
+            cursor.execute("""INSERT INTO order_status_log (order_id, old_status, new_status, operator_id, note)
+                              VALUES (%s, %s, 'confirmed', %s, '门店确认订单')""", 
+                          (order_id, old_status, session['user_id']))
+            conn.commit()
+            return jsonify({'message': '订单确认成功'}), 200
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@store_bp.route('/orders/<int:order_id>/cancel', methods=['POST'])
+@login_required('store')
+def cancel_order(order_id):
+    store_id = session.get('store_id')
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM orders WHERE id=%s AND store_id=%s"
+            cursor.execute(sql, (order_id, store_id))
+            order = cursor.fetchone()
+            if not order:
+                return jsonify({'error': '订单不存在或无权限'}), 404
+            
+            if order['status'] in ('completed', 'cancelled'):
+                return jsonify({'error': '订单状态不允许此操作'}), 400
+            
+            old_status = order['status']
+            cursor.execute("UPDATE orders SET status='cancelled' WHERE id=%s", (order_id,))
+            # 释放车辆
+            cursor.execute("UPDATE cars SET status='available' WHERE id=%s", (order['car_id'],))
+            cursor.execute("""INSERT INTO order_status_log (order_id, old_status, new_status, operator_id, note)
+                              VALUES (%s, %s, 'cancelled', %s, '门店取消订单')""", 
+                          (order_id, old_status, session['user_id']))
+            conn.commit()
+            return jsonify({'message': '订单取消成功'}), 200
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+
+@store_bp.route('/stats', methods=['GET'])
+@login_required('store')
+def get_stats():
+    store_id = session.get('store_id')
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            stats = {}
+            # 车辆统计
+            cursor.execute("SELECT COUNT(*) as total FROM cars WHERE store_id=%s", (store_id,))
+            stats['total_cars'] = cursor.fetchone()['total']
+            cursor.execute("SELECT COUNT(*) as available FROM cars WHERE store_id=%s AND status='available'", (store_id,))
+            stats['available_cars'] = cursor.fetchone()['available']
+            cursor.execute("SELECT COUNT(*) as rented FROM cars WHERE store_id=%s AND status='rented'", (store_id,))
+            stats['rented_cars'] = cursor.fetchone()['rented']
+            cursor.execute("SELECT COUNT(*) as maintenance FROM cars WHERE store_id=%s AND status='maintenance'", (store_id,))
+            stats['maintenance_cars'] = cursor.fetchone()['maintenance']
+            
+            # 订单统计
+            cursor.execute("SELECT COUNT(*) as total FROM orders WHERE store_id=%s", (store_id,))
+            stats['total_orders'] = cursor.fetchone()['total']
+            cursor.execute("SELECT COUNT(*) as pending FROM orders WHERE store_id=%s AND status='pending'", (store_id,))
+            stats['pending_orders'] = cursor.fetchone()['pending']
+            cursor.execute("SELECT COUNT(*) as confirmed FROM orders WHERE store_id=%s AND status='confirmed'", (store_id,))
+            stats['confirmed_orders'] = cursor.fetchone()['confirmed']
+            cursor.execute("SELECT COUNT(*) as active FROM orders WHERE store_id=%s AND status='active'", (store_id,))
+            stats['active_orders'] = cursor.fetchone()['active']
+            cursor.execute("SELECT COUNT(*) as completed FROM orders WHERE store_id=%s AND status='completed'", (store_id,))
+            stats['completed_orders'] = cursor.fetchone()['completed']
+            
+            # 客户统计（去重）
+            cursor.execute("SELECT COUNT(DISTINCT client_id) as total FROM orders WHERE store_id=%s", (store_id,))
+            stats['total_clients'] = cursor.fetchone()['total']
+            
+            # 收入统计
+            cursor.execute("SELECT SUM(total_price) as revenue FROM orders WHERE store_id=%s AND status='completed'", (store_id,))
+            result = cursor.fetchone()
+            stats['total_revenue'] = float(result['revenue']) if result['revenue'] else 0
+            
+            # 今日订单
+            cursor.execute("SELECT COUNT(*) as today FROM orders WHERE store_id=%s AND DATE(created_at) = CURDATE()", (store_id,))
+            stats['today_orders'] = cursor.fetchone()['today']
+            
+            return jsonify(stats), 200
+    finally:
+        conn.close()
+
+@store_bp.route('/info', methods=['GET'])
+@login_required('store')
+def get_store_info():
+    store_id = session.get('store_id')
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            sql = "SELECT * FROM stores WHERE id=%s"
+            cursor.execute(sql, (store_id,))
+            store = cursor.fetchone()
+            if store:
+                return jsonify(store), 200
+            return jsonify({'error': '门店不存在'}), 404
+    finally:
+        conn.close()
+
+@store_bp.route('/info', methods=['PUT'])
+@login_required('store')
+def update_store_info():
+    store_id = session.get('store_id')
+    data = request.json
+    conn = get_db_connection()
+    try:
+        with conn.cursor() as cursor:
+            # 检查门店是否属于当前用户
+            sql = "SELECT * FROM stores WHERE id=%s"
+            cursor.execute(sql, (store_id,))
+            store = cursor.fetchone()
+            if not store:
+                return jsonify({'error': '门店不存在'}), 404
+            
+            # 更新门店信息
+            update_fields = []
+            update_values = []
+            
+            if 'name' in data:
+                update_fields.append("name=%s")
+                update_values.append(data['name'])
+            if 'address' in data:
+                update_fields.append("address=%s")
+                update_values.append(data['address'])
+            if 'phone' in data:
+                update_fields.append("phone=%s")
+                update_values.append(data['phone'])
+            if 'is_open' in data:
+                update_fields.append("is_open=%s")
+                update_values.append(data['is_open'])
+            if 'open_time' in data:
+                update_fields.append("open_time=%s")
+                update_values.append(data['open_time'])
+            if 'close_time' in data:
+                update_fields.append("close_time=%s")
+                update_values.append(data['close_time'])
+            
+            if update_fields:
+                update_values.append(store_id)
+                sql = f"UPDATE stores SET {', '.join(update_fields)} WHERE id=%s"
+                cursor.execute(sql, tuple(update_values))
+                conn.commit()
+                return jsonify({'message': '门店信息更新成功'}), 200
+            else:
+                return jsonify({'error': '没有需要更新的字段'}), 400
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'error': str(e)}), 400
+    finally:
+        conn.close()
+

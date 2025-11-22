@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>车辆管理 - 汽车租赁</title>
+    <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">门店管理系统</div>
+            <ul>
+                <li><a href="index.html">首页</a></li>
+                <li><a href="cars_manage.html">车辆管理</a></li>
+                <li><a href="orders_manage.html">订单管理</a></li>
+                <li><a href="store_info.html">门店信息</a></li>
+                <li><a href="#" id="logoutBtn">退出</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <h1>车辆管理</h1>
+        <div id="alertContainer"></div>
+        <button class="btn btn-success" onclick="showAddCarForm()" style="margin-bottom: 1rem;">添加车辆</button>
+
+        <!-- 添加/编辑车辆表单 -->
+        <div class="form-container" id="carFormContainer" style="display:none;">
+            <h2 id="formTitle">添加车辆</h2>
+            <form id="carForm">
+                <input type="hidden" id="carId">
+                <div class="form-group">
+                    <label for="brand">品牌</label>
+                    <input type="text" id="brand" required>
+                </div>
+                <div class="form-group">
+                    <label for="model">型号</label>
+                    <input type="text" id="model" required>
+                </div>
+                <div class="form-group">
+                    <label for="plate_number">车牌号</label>
+                    <input type="text" id="plate_number" required>
+                </div>
+                <div class="form-group">
+                    <label for="color">颜色</label>
+                    <input type="text" id="color">
+                </div>
+                <div class="form-group">
+                    <label for="seat_count">座位数</label>
+                    <input type="number" id="seat_count" min="1">
+                </div>
+                <div class="form-group">
+                    <label for="daily_price">日租金</label>
+                    <input type="number" id="daily_price" step="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label for="status">状态</label>
+                    <select id="status">
+                        <option value="available">可用</option>
+                        <option value="rented">已租出</option>
+                        <option value="maintenance">维修中</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="image_url">图片URL</label>
+                    <input type="url" id="image_url">
+                </div>
+                <div class="form-group">
+                    <label for="description">描述</label>
+                    <textarea id="description"></textarea>
+                </div>
+                <button type="submit" class="btn btn-success" style="width: 100%;">保存</button>
+                <button type="button" class="btn" onclick="hideCarForm()" style="width: 100%; margin-top: 0.5rem;">取消</button>
+            </form>
+        </div>
+
+        <!-- 车辆列表 -->
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>品牌</th>
+                        <th>型号</th>
+                        <th>车牌号</th>
+                        <th>颜色</th>
+                        <th>日租金</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="carTableBody">
+                    <tr>
+                        <td colspan="8" style="text-align: center;">加载中...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 汽车租赁系统. All rights reserved.</p>
+    </footer>
+
+    <script src="../../js/api.js"></script>
+    <script>
+        async function loadCars() {
+            try {
+                const cars = await storeAPI.getCars();
+                const tbody = document.getElementById('carTableBody');
+                
+                if (cars.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center;">暂无车辆</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = cars.map(car => {
+                    const statusClass = `status-${car.status}`;
+                    const statusText = {
+                        'available': '可用',
+                        'rented': '已租出',
+                        'maintenance': '维修中'
+                    }[car.status] || car.status;
+                    
+                    return `
+                        <tr>
+                            <td>${car.id}</td>
+                            <td>${car.brand}</td>
+                            <td>${car.model}</td>
+                            <td>${car.plate_number}</td>
+                            <td>${car.color || '-'}</td>
+                            <td>¥${car.daily_price}</td>
+                            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                            <td>
+                                <button class="btn btn-warning" onclick="editCar(${car.id})">编辑</button>
+                                <button class="btn btn-danger" onclick="deleteCar(${car.id})">删除</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载车辆失败: ${error.message}</div>`;
+            }
+        }
+
+        function showAddCarForm() {
+            document.getElementById('formTitle').textContent = '添加车辆';
+            document.getElementById('carForm').reset();
+            document.getElementById('carId').value = '';
+            document.getElementById('carFormContainer').style.display = 'block';
+        }
+
+        function hideCarForm() {
+            document.getElementById('carFormContainer').style.display = 'none';
+        }
+
+        async function editCar(carId) {
+            try {
+                const cars = await storeAPI.getCars();
+                const car = cars.find(c => c.id === carId);
+                if (car) {
+                    document.getElementById('formTitle').textContent = '编辑车辆';
+                    document.getElementById('carId').value = car.id;
+                    document.getElementById('brand').value = car.brand;
+                    document.getElementById('model').value = car.model;
+                    document.getElementById('plate_number').value = car.plate_number;
+                    document.getElementById('color').value = car.color || '';
+                    document.getElementById('seat_count').value = car.seat_count || '';
+                    document.getElementById('daily_price').value = car.daily_price;
+                    document.getElementById('status').value = car.status;
+                    document.getElementById('image_url').value = car.image_url || '';
+                    document.getElementById('description').value = car.description || '';
+                    document.getElementById('carFormContainer').style.display = 'block';
+                }
+            } catch (error) {
+                alert('加载车辆信息失败: ' + error.message);
+            }
+        }
+
+        async function deleteCar(carId) {
+            if (!confirm('确定要删除这辆车吗？')) return;
+            
+            try {
+                await storeAPI.deleteCar(carId);
+                document.getElementById('alertContainer').innerHTML = 
+                    '<div class="alert alert-success">删除成功！</div>';
+                loadCars();
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        }
+
+        document.getElementById('carForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const carId = document.getElementById('carId').value;
+            const formData = {
+                brand: document.getElementById('brand').value,
+                model: document.getElementById('model').value,
+                plate_number: document.getElementById('plate_number').value,
+                color: document.getElementById('color').value,
+                seat_count: parseInt(document.getElementById('seat_count').value) || null,
+                daily_price: parseFloat(document.getElementById('daily_price').value),
+                status: document.getElementById('status').value,
+                image_url: document.getElementById('image_url').value,
+                description: document.getElementById('description').value
+            };
+
+            try {
+                if (carId) {
+                    await storeAPI.updateCar(carId, formData);
+                    document.getElementById('alertContainer').innerHTML = 
+                        '<div class="alert alert-success">更新成功！</div>';
+                } else {
+                    await storeAPI.addCar(formData);
+                    document.getElementById('alertContainer').innerHTML = 
+                        '<div class="alert alert-success">添加成功！</div>';
+                }
+                hideCarForm();
+                loadCars();
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        });
+
+        loadCars();
+    </script>
+</body>
+</html>
+

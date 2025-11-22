@@ -1,0 +1,15 @@
+from functools import wraps
+from flask import session, jsonify
+
+def login_required(role=None):
+    def decorator(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            if 'user_id' not in session:
+                return jsonify({'error': '请先登录'}), 401
+            if role and session.get('role') != role:
+                return jsonify({'error': '权限不足'}), 403
+            return f(*args, **kwargs)
+        return decorated_function
+    return decorator
+

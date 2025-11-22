@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人中心 - 汽车租赁</title>
+    <link rel="stylesheet" href="../../css/style.css">
+</head>
+<body>
+    <header>
+        <nav>
+            <div class="logo">汽车租赁</div>
+            <ul>
+                <li><a href="index.html">首页</a></li>
+                <li><a href="cars.html">车辆列表</a></li>
+                <li><a href="order.html">我的订单</a></li>
+                <li><a href="profile.html">个人中心</a></li>
+                <li><a href="login.html" id="loginLink">登录</a></li>
+                <li><a href="#" id="logoutBtn" style="display:none;">退出</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <h1>个人中心</h1>
+        <div id="alertContainer"></div>
+        <div class="form-container">
+            <h2>个人信息</h2>
+            <form id="profileForm">
+                <div class="form-group">
+                    <label for="username">用户名</label>
+                    <input type="text" id="username" name="username" readonly>
+                </div>
+                <div class="form-group">
+                    <label for="email">邮箱</label>
+                    <input type="email" id="email" name="email">
+                </div>
+                <div class="form-group">
+                    <label for="phone">手机号</label>
+                    <input type="tel" id="phone" name="phone">
+                </div>
+                <div class="form-group">
+                    <label>注册时间</label>
+                    <input type="text" id="created_at" readonly>
+                </div>
+                <button type="submit" class="btn btn-success" style="width: 100%;">保存修改</button>
+            </form>
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 汽车租赁系统. All rights reserved.</p>
+    </footer>
+
+    <script src="../../js/api.js"></script>
+    <script src="../../js/client.js"></script>
+    <script>
+        async function loadProfile() {
+            try {
+                const profile = await clientAPI.getProfile();
+                document.getElementById('username').value = profile.username || '';
+                document.getElementById('email').value = profile.email || '';
+                document.getElementById('phone').value = profile.phone || '';
+                document.getElementById('created_at').value = profile.created_at ? 
+                    new Date(profile.created_at).toLocaleString('zh-CN') : '';
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载个人信息失败: ${error.message}</div>`;
+            }
+        }
+
+        document.getElementById('profileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = {
+                email: document.getElementById('email').value,
+                phone: document.getElementById('phone').value
+            };
+
+            try {
+                await clientAPI.updateProfile(formData);
+                document.getElementById('alertContainer').innerHTML = 
+                    '<div class="alert alert-success">更新成功！</div>';
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        });
+
+        loadProfile();
+    </script>
+</body>
+</html>
+

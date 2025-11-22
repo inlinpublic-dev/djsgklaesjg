@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>汽车租赁 - 租赁管理中心</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* --- 风格定义 --- */
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --secondary: #1e293b;
+            --text-main: #334155;
+            --text-light: #64748b;
+            --bg-gray: #f1f5f9;
+            --white: #ffffff;
+            --border-color: #cbd5e1;
+            --radius: 8px;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            --luxe-gradient: linear-gradient(135deg, rgba(37, 99, 235, 0.9), rgba(30, 41, 59, 0.95));
+            --success: #10b981;
+            --error: #ef4444;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; }
+        body { background-color: var(--bg-gray); color: var(--text-main); height: 100vh; display: flex; overflow: hidden; }
+
+        /* --- 侧边导航栏 --- */
+        .sidebar {
+            width: 260px;
+            background-color: var(--secondary);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            padding: 24px;
+            flex-shrink: 0;
+            box-shadow: 4px 0 10px rgba(0,0,0,0.05);
+            z-index: 10;
+        }
+        .logo { 
+            font-size: 22px; 
+            font-weight: 600; 
+            margin-bottom: 40px; 
+            display: flex; 
+            align-items: center; 
+            gap: 12px; 
+            color: #fff; 
+            letter-spacing: 1px;
+            text-decoration: none;
+        }
+        .logo i { color: var(--primary); }
+        
+        .nav-links { list-style: none; flex: 1; }
+        .nav-item { margin-bottom: 8px; }
+        .nav-link {
+            display: flex; align-items: center; gap: 12px;
+            padding: 12px 16px;
+            color: #94a3b8;
+            text-decoration: none;
+            border-radius: var(--radius);
+            transition: all 0.3s;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .nav-link:hover { background-color: rgba(255,255,255,0.05); color: white; }
+        .nav-link.active { 
+            background-color: var(--primary); 
+            color: white; 
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+        }
+        
+        .logout { margin-top: auto; border-top: 1px solid #334155; padding-top: 20px; }
+        .logout .nav-link { color: #ef4444; } 
+        .logout .nav-link:hover { background: rgba(239, 68, 68, 0.1); }
+
+        /* --- 主内容区布局 --- */
+        .main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* 顶部 Header */
+        .header {
+            height: 70px;
+            background: var(--white);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 30px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .search-bar { 
+            background: var(--bg-gray); 
+            padding: 10px 16px; 
+            border-radius: 20px; 
+            width: 320px; 
+            display: flex; 
+            align-items: center; 
+            color: var(--text-light);
+            border: 1px solid transparent;
+            transition: 0.3s;
+        }
+        .search-bar:focus-within { border-color: var(--primary); background: white; }
+        .search-bar input { border: none; background: transparent; outline: none; margin-left: 10px; width: 100%; color: var(--text-main); }
+        
+        .user-actions { display: flex; align-items: center; gap: 24px; }
+        .icon-btn { color: var(--text-light); cursor: pointer; transition: 0.2s; position: relative; }
+        .icon-btn:hover { color: var(--primary); }
+        .user-profile { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+        .user-avatar { width: 36px; height: 36px; background: #e2e8f0; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text-light); }
+
+        /* 页面容器 */
+        .page-container { padding: 30px; overflow-y: auto; height: calc(100vh - 70px); scroll-behavior: smooth; }
+        
+        /* 页面切换动画 */
+        .page { display: none; animation: slideUp 0.4s ease-out; }
+        .page.active { display: block; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- 通用 UI 组件 --- */
+        h2 { font-size: 24px; margin-bottom: 24px; color: var(--secondary); font-weight: 600; }
+        h3 { color: var(--secondary); font-weight: 600; }
+        
+        .btn { padding: 10px 24px; border-radius: var(--radius); border: none; cursor: pointer; font-weight: 600; transition: 0.2s; font-size: 14px; }
+        .btn-primary { background: var(--primary); color: white; box-shadow: 0 4px 6px rgba(37, 99, 235, 0.2); }
+        .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+        .btn-outline { border: 1px solid var(--border-color); background: white; color: var(--text-main); }
+        .btn-outline:hover { border-color: var(--primary); color: var(--primary); background: #eff6ff; }
+        
+        .card { background: var(--white); border-radius: 12px; padding: 24px; box-shadow: var(--shadow); margin-bottom: 24px; border: 1px solid #f1f5f9; }
+
+        .alert {
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+        }
+        .alert-success {
+            background-color: #d1fae5;
+            color: #065f46;
+            border: 1px solid #6ee7b7;
+        }
+        .alert-error {
+            background-color: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
+
+        /* --- 汽车筛选界面 --- */
+        .filter-hero { 
+            text-align: center; 
+            padding: 50px; 
+            background: var(--luxe-gradient);
+            border-radius: 16px; 
+            margin-bottom: 40px; 
+            color: white;
+            position: relative;
+            overflow: hidden;
+        }
+        .filter-hero::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: url('https://www.transparenttextures.com/patterns/cubes.png'); opacity: 0.1;
+        }
+        .filter-box { 
+            background: white; 
+            padding: 32px; 
+            border-radius: 16px; 
+            margin-top: -40px; 
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); 
+            width: 95%; 
+            margin-left: auto; 
+            margin-right: auto; 
+            position: relative; 
+            z-index: 2;
+        }
+        .filter-row { display: flex; gap: 24px; margin-bottom: 24px; }
+        .form-group { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+        .form-group label { font-size: 13px; color: var(--text-light); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        .form-control { padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius); outline: none; transition: 0.2s; }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        
+        .tags-group { display: flex; gap: 10px; flex-wrap: wrap; }
+        .tag-check { cursor: pointer; padding: 8px 18px; border: 1px solid #e2e8f0; border-radius: 20px; font-size: 13px; transition: 0.2s; background: #fff; color: var(--text-light); }
+        .tag-check:hover { border-color: var(--primary); color: var(--primary); }
+        .tag-check.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+        /* --- 汽车列表界面 --- */
+        .car-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px; }
+        .car-card { background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); transition: all 0.3s; border: 1px solid #f1f5f9; }
+        .car-card:hover { transform: translateY(-6px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); }
+        .car-img-box { height: 200px; background: #f8fafc; display: flex; align-items: center; justify-content: center; color: #94a3b8; position: relative; }
+        .badge-type { position: absolute; top: 15px; left: 15px; background: rgba(30, 41, 59, 0.8); color: white; padding: 4px 10px; border-radius: 4px; font-size: 12px; backdrop-filter: blur(4px); }
+        .car-info { padding: 24px; }
+        .car-tags { display: flex; gap: 8px; margin: 12px 0; }
+        .car-tag { font-size: 12px; background: #eff6ff; padding: 4px 10px; border-radius: 6px; color: var(--primary); font-weight: 500; }
+        .car-price-row { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; border-top: 1px solid #f1f5f9; padding-top: 15px; }
+        .price { font-size: 20px; font-weight: 700; color: var(--secondary); }
+
+        /* --- 门店选择界面 --- */
+        .store-layout { display: flex; height: 650px; gap: 24px; }
+        .store-list { width: 360px; overflow-y: auto; padding-right: 5px; }
+        .store-map { flex: 1; background: #e2e8f0; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--text-light); overflow: hidden; position: relative; }
+        .store-map::after { content: 'MAP VIEW'; font-weight: bold; opacity: 0.3; letter-spacing: 2px; }
+        .store-item { padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 16px; cursor: pointer; background: white; transition: 0.2s; }
+        .store-item:hover { border-color: #bfdbfe; }
+        .store-item.active { border: 2px solid var(--primary); background: #eff6ff; }
+        .store-icon { color: var(--primary); margin-right: 8px; }
+
+        /* --- 我的订单界面 --- */
+        .order-tabs { display: flex; gap: 30px; border-bottom: 1px solid #e2e8f0; margin-bottom: 24px; }
+        .order-tab { padding-bottom: 12px; cursor: pointer; color: var(--text-light); font-weight: 500; position: relative; }
+        .order-tab.active { color: var(--primary); font-weight: 600; }
+        .order-tab.active::after { content: ''; position: absolute; bottom: -1px; left: 0; width: 100%; height: 2px; background: var(--primary); }
+        
+        .order-card { display: flex; gap: 24px; border: 1px solid #e2e8f0; align-items: center; padding: 20px; border-radius: 12px; background: white; }
+        .order-img { width: 140px; height: 100px; background: #f1f5f9; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #94a3b8; flex-shrink: 0; }
+        .status-badge { padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-confirmed { background: #cce5ff; color: #004085; }
+        .status-active { background: #dbeafe; color: var(--primary); }
+        .status-completed { background: #d1fae5; color: #065f46; }
+        .status-cancelled { background: #fee2e2; color: #991b1b; }
+
+        /* --- 个人主页界面 --- */
+        .profile-header-card { 
+            background: var(--luxe-gradient);
+            color: white; 
+            padding: 40px; 
+            border-radius: 16px; 
+            display: flex; 
+            align-items: center; 
+            gap: 30px; 
+            margin-bottom: 30px; 
+            box-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.4);
+        }
+        .profile-avatar { width: 100px; height: 100px; background: white; border-radius: 50%; border: 4px solid rgba(255,255,255,0.3); display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 40px; }
+        .profile-stats { display: flex; gap: 40px; margin-left: auto; text-align: center; }
+        .stat-num { font-size: 24px; font-weight: bold; }
+        .stat-label { font-size: 12px; opacity: 0.8; }
+
+        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+        .info-row { display: flex; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #f1f5f9; }
+        .info-label { color: var(--text-light); }
+        .info-val { font-weight: 500; color: var(--secondary); }
+
+        .wallet-card { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); color: white; border-radius: 12px; padding: 24px; }
+
+        /* 创建订单表单 */
+        #createOrderForm {
+            background: white;
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            margin-bottom: 24px;
+        }
+    </style>
+</head>
+<body>
+    <!-- 1. 左侧导航栏 -->
+    <nav class="sidebar">
+        <a href="#" class="logo">
+            <i class="fas fa-car-side"></i> 汽车租赁
+        </a>
+        <ul class="nav-links">
+            <li class="nav-item"><div class="nav-link active" onclick="showPage('filter', this)"><i class="fas fa-filter"></i> 汽车筛选</div></li>
+            <li class="nav-item"><div class="nav-link" onclick="showPage('list', this)"><i class="fas fa-list"></i> 汽车列表</div></li>
+            <li class="nav-item"><div class="nav-link" onclick="showPage('stores', this)"><i class="fas fa-store"></i> 门店选择</div></li>
+            <li class="nav-item"><div class="nav-link" onclick="showPage('orders', this)"><i class="fas fa-file-invoice"></i> 我的订单</div></li>
+            <li class="nav-item"><div class="nav-link" onclick="showPage('profile', this)"><i class="fas fa-user"></i> 个人主页</div></li>
+        </ul>
+        <div class="logout">
+            <a href="#" class="nav-link" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> 退出登录</a>
+        </div>
+    </nav>
+
+    <!-- 主内容区域 -->
+    <main class="main-content">
+        <!-- 全局 Header -->
+        <header class="header">
+            <div class="search-bar">
+                <i class="fas fa-search"></i>
+                <input type="text" id="globalSearch" placeholder="搜索车型 (如: 丰田, 大众)...">
+            </div>
+            <div class="user-actions">
+                <i class="fas fa-bell icon-btn" title="通知"></i>
+                <div class="user-profile" onclick="showPage('profile', document.querySelectorAll('.nav-link')[4])">
+                    <div class="user-avatar"><i class="fas fa-user"></i></div>
+                    <span id="userName" style="font-weight: 500; font-size: 14px;">加载中...</span>
+                    <i class="fas fa-chevron-down" style="font-size: 12px; color: var(--text-light);"></i>
+                </div>
+            </div>
+        </header>
+
+        <div class="page-container">
+            <div id="alertContainer"></div>
+            
+            <!-- 2. 汽车筛选界面 -->
+            <div id="filter" class="page active">
+                <div class="filter-hero">
+                    <h1 style="font-size: 32px; margin-bottom: 10px;">尊享驾趣，由汽车租赁开启</h1>
+                    <p style="opacity: 0.9;">高端商务 | 豪华跑车 | 舒适家用 | 绿色出行</p>
+                </div>
+                <div class="filter-box">
+                    <div class="filter-row">
+                        <div class="form-group">
+                            <label><i class="fas fa-map-marker-alt"></i> 取车日期</label>
+                            <input type="date" id="filterStartDate" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label><i class="far fa-calendar-alt"></i> 还车日期</label>
+                            <input type="date" id="filterEndDate" class="form-control">
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" style="width: 100%; padding: 16px; font-size: 16px;" onclick="searchCars()">
+                        <i class="fas fa-search"></i> 立即搜索匹配车辆
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. 汽车列表界面 -->
+            <div id="list" class="page">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+                    <h2>为您推荐 (<span id="carCount">0</span>)</h2>
+                    <select class="form-control" id="sortSelect" style="padding: 8px 16px; width: 140px;" onchange="loadCars()">
+                        <option value="default">默认排序</option>
+                        <option value="price_asc">价格升序</option>
+                        <option value="price_desc">价格降序</option>
+                    </select>
+                </div>
+                <div class="car-grid" id="carGrid">
+                    <p style="text-align: center; padding: 40px; color: var(--text-light);">加载中...</p>
+                </div>
+            </div>
+
+            <!-- 4. 门店选择界面 -->
+            <div id="stores" class="page">
+                <h2><i class="fas fa-map-marked-alt store-icon"></i> 门店服务网络</h2>
+                <div class="store-layout">
+                    <div class="store-list" id="storeList">
+                        <p style="text-align: center; padding: 40px; color: var(--text-light);">加载中...</p>
+                    </div>
+                    <div class="store-map">
+                        <i class="fas fa-map fa-3x" style="opacity: 0.2; margin-bottom: 10px;"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. 我的订单界面 -->
+            <div id="orders" class="page">
+                <h2>订单管理</h2>
+                <div class="order-tabs">
+                    <div class="order-tab active" onclick="filterOrders('all', this)">全部订单</div>
+                    <div class="order-tab" onclick="filterOrders('pending', this)">待确认</div>
+                    <div class="order-tab" onclick="filterOrders('active', this)">进行中</div>
+                    <div class="order-tab" onclick="filterOrders('completed', this)">已完成</div>
+                    <div class="order-tab" onclick="filterOrders('cancelled', this)">已取消</div>
+                </div>
+
+                <!-- 创建订单表单 -->
+                <div id="createOrderForm" style="display:none;">
+                    <h3>创建订单</h3>
+                    <form id="orderForm">
+                        <input type="hidden" id="carId">
+                        <div class="form-group">
+                            <label>车辆信息</label>
+                            <div id="carInfo"></div>
+                        </div>
+                        <div class="filter-row">
+                            <div class="form-group">
+                                <label for="start_date">开始日期</label>
+                                <input type="date" id="start_date" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="end_date">结束日期</label>
+                                <input type="date" id="end_date" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label>预计总价</label>
+                                <div id="totalPrice" style="font-size: 1.5rem; color: var(--primary); font-weight: bold; padding-top: 12px;">¥0</div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%;">提交订单</button>
+                        <button type="button" class="btn btn-outline" onclick="cancelCreateOrder()" style="width: 100%; margin-top: 0.5rem;">取消</button>
+                    </form>
+                </div>
+
+                <div id="ordersList">
+                    <p style="text-align: center; padding: 40px; color: var(--text-light);">加载中...</p>
+                </div>
+            </div>
+
+            <!-- 6. 个人主页界面 -->
+            <div id="profile" class="page">
+                <div class="profile-header-card" id="profileHeader">
+                    <div class="profile-avatar">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <div>
+                        <h2 style="color: white; margin-bottom: 4px;" id="profileName">加载中...</h2>
+                        <p style="opacity: 0.8; font-size: 14px;" id="profileMeta">会员信息加载中...</p>
+                    </div>
+                    <div class="profile-stats" id="profileStats">
+                        <div>
+                            <div class="stat-num">0</div>
+                            <div class="stat-label">租车次数</div>
+                        </div>
+                        <div>
+                            <div class="stat-num">0</div>
+                            <div class="stat-label">总订单</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="info-grid">
+                    <div class="card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                            <h3><i class="far fa-id-card" style="color: var(--primary); margin-right: 8px;"></i> 账户信息</h3>
+                            <button class="btn btn-outline" onclick="enableEdit()" style="padding: 4px 10px; font-size: 12px;">编辑</button>
+                        </div>
+                        <form id="profileForm">
+                            <div class="info-row">
+                                <span class="info-label">用户名</span>
+                                <input type="text" id="profileUsername" readonly style="border: none; text-align: right; font-weight: 500; color: var(--secondary);">
+                            </div>
+                            <div class="info-row">
+                                <span class="info-label">电子邮箱</span>
+                                <input type="email" id="profileEmail" class="form-control" style="width: auto; padding: 4px 8px; border: 1px solid transparent;" readonly>
+                            </div>
+                            <div class="info-row">
+                                <span class="info-label">手机号码</span>
+                                <input type="tel" id="profilePhone" class="form-control" style="width: auto; padding: 4px 8px; border: 1px solid transparent;" readonly>
+                            </div>
+                            <div class="info-row">
+                                <span class="info-label">注册时间</span>
+                                <span class="info-val" id="profileCreatedAt">-</span>
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 16px; display: none;" id="saveProfileBtn">保存修改</button>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <h3><i class="fas fa-wallet" style="color: var(--primary); margin-right: 8px;"></i> 订单统计</h3>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px;">
+                            <div class="wallet-card">
+                                <p style="font-size: 12px; opacity: 0.7; margin-bottom: 5px;">总订单数</p>
+                                <div style="font-size: 24px; font-weight: bold;" id="totalOrdersStat">0</div>
+                            </div>
+                            <div class="wallet-card" style="background: white; border: 1px dashed #cbd5e1; color: var(--secondary);">
+                                <p style="font-size: 12px; color: var(--text-light); margin-bottom: 5px;">进行中订单</p>
+                                <div style="font-size: 24px; font-weight: bold;" id="activeOrdersStat">0</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="../../js/api.js"></script>
+    <script src="../../js/client.js"></script>
+    <script>
+        let allCars = [];
+        let allOrders = [];
+        let currentOrderFilter = 'all';
+        let currentCar = null;
+
+        // 页面切换
+        function showPage(pageId, navElement) {
+            const pages = document.querySelectorAll('.page');
+            pages.forEach(page => page.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+
+            const navLinks = document.querySelectorAll('.nav-link');
+            navLinks.forEach(link => link.classList.remove('active'));
+            
+            if(navElement && navElement.classList.contains('nav-link')) {
+                navElement.classList.add('active');
+            }
+
+            // 根据页面加载数据
+            if(pageId === 'list') {
+                loadCars();
+            } else if(pageId === 'orders') {
+                loadOrders();
+            } else if(pageId === 'profile') {
+                loadProfile();
+            } else if(pageId === 'stores') {
+                loadStores();
+            }
+        }
+
+        // 搜索车辆
+        async function searchCars() {
+            showPage('list', document.querySelectorAll('.nav-link')[1]);
+        }
+
+        // 加载车辆列表
+        async function loadCars() {
+            try {
+                const cars = await clientAPI.getCars();
+                allCars = cars;
+                const carGrid = document.getElementById('carGrid');
+                document.getElementById('carCount').textContent = cars.length;
+                
+                if (cars.length === 0) {
+                    carGrid.innerHTML = '<p style="text-align: center; padding: 40px; color: var(--text-light);">暂无可用车辆</p>';
+                    return;
+                }
+
+                // 排序
+                const sortType = document.getElementById('sortSelect').value;
+                let sortedCars = [...cars];
+                if(sortType === 'price_asc') {
+                    sortedCars.sort((a, b) => parseFloat(a.daily_price) - parseFloat(b.daily_price));
+                } else if(sortType === 'price_desc') {
+                    sortedCars.sort((a, b) => parseFloat(b.daily_price) - parseFloat(a.daily_price));
+                }
+
+                carGrid.innerHTML = sortedCars.map(car => `
+                    <div class="car-card">
+                        <div class="car-img-box">
+                            ${car.image_url ? `<img src="${car.image_url}" alt="${car.brand} ${car.model}" style="width:100%;height:100%;object-fit:cover;">` : '<i class="fas fa-car fa-4x"></i>'}
+                            <span class="badge-type">${car.store_name}</span>
+                        </div>
+                        <div class="car-info">
+                            <h3>${car.brand} ${car.model}</h3>
+                            <p style="color: var(--text-light); font-size: 13px; margin: 4px 0;">车牌号: ${car.plate_number}</p>
+                            <div class="car-tags">
+                                ${car.color ? `<span class="car-tag">${car.color}</span>` : ''}
+                                ${car.seat_count ? `<span class="car-tag">${car.seat_count}座</span>` : ''}
+                            </div>
+                            ${car.description ? `<p style="color: var(--text-light); font-size: 12px; margin: 8px 0;">${car.description}</p>` : ''}
+                            <div class="car-price-row">
+                                <span class="price">¥ ${car.daily_price} <small style="font-size: 14px; color: var(--text-light); font-weight: normal;">/ 天</small></span>
+                                <button class="btn btn-primary" onclick="rentCar(${car.id})">立即预订</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                document.getElementById('carGrid').innerHTML = 
+                    `<div class="alert alert-error">加载车辆失败: ${error.message}</div>`;
+            }
+        }
+
+        // 租车
+        function rentCar(carId) {
+            const car = allCars.find(c => c.id === carId);
+            if(!car) return;
+            
+            currentCar = car;
+            document.getElementById('carId').value = carId;
+            document.getElementById('carInfo').innerHTML = `
+                <p><strong>${car.brand} ${car.model}</strong></p>
+                <p style="color: var(--text-light); font-size: 14px;">车牌号: ${car.plate_number}</p>
+                <p style="color: var(--text-light); font-size: 14px;">日租金: ¥${car.daily_price}</p>
+            `;
+            
+            const today = new Date().toISOString().split('T')[0];
+            const startDateInput = document.getElementById('start_date');
+            const endDateInput = document.getElementById('end_date');
+            startDateInput.min = today;
+            endDateInput.min = today;
+            
+            const updatePrice = () => {
+                if (startDateInput.value && endDateInput.value) {
+                    const start = new Date(startDateInput.value);
+                    const end = new Date(endDateInput.value);
+                    const days = Math.max(0, Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1);
+                    const total = days * parseFloat(car.daily_price);
+                    document.getElementById('totalPrice').textContent = `¥${total.toFixed(2)}`;
+                }
+            };
+            
+            startDateInput.addEventListener('change', updatePrice);
+            endDateInput.addEventListener('change', updatePrice);
+            
+            document.getElementById('createOrderForm').style.display = 'block';
+            showPage('orders', document.querySelectorAll('.nav-link')[3]);
+            document.getElementById('createOrderForm').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // 取消创建订单
+        function cancelCreateOrder() {
+            document.getElementById('createOrderForm').style.display = 'none';
+            currentCar = null;
+        }
+
+        // 提交订单
+        document.getElementById('orderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = {
+                car_id: parseInt(document.getElementById('carId').value),
+                start_date: document.getElementById('start_date').value,
+                end_date: document.getElementById('end_date').value
+            };
+
+            try {
+                await clientAPI.createOrder(formData);
+                document.getElementById('alertContainer').innerHTML = 
+                    '<div class="alert alert-success">订单创建成功！</div>';
+                document.getElementById('createOrderForm').style.display = 'none';
+                loadOrders();
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        });
+
+        // 加载订单
+        async function loadOrders() {
+            try {
+                const orders = await clientAPI.getMyOrders();
+                allOrders = orders;
+                filterOrders(currentOrderFilter);
+            } catch (error) {
+                document.getElementById('ordersList').innerHTML = 
+                    `<div class="alert alert-error">加载订单失败: ${error.message}</div>`;
+            }
+        }
+
+        // 筛选订单
+        function filterOrders(status, tabElement) {
+            currentOrderFilter = status;
+            document.querySelectorAll('.order-tab').forEach(tab => tab.classList.remove('active'));
+            if(tabElement) tabElement.classList.add('active');
+            
+            let filteredOrders = allOrders;
+            if(status !== 'all') {
+                filteredOrders = allOrders.filter(o => o.status === status);
+            }
+
+            const ordersList = document.getElementById('ordersList');
+            if (filteredOrders.length === 0) {
+                ordersList.innerHTML = '<p style="text-align: center; padding: 40px; color: var(--text-light);">暂无订单</p>';
+                return;
+            }
+
+            ordersList.innerHTML = filteredOrders.map(order => {
+                const statusClass = `status-${order.status}`;
+                const statusText = {
+                    'pending': '待确认',
+                    'confirmed': '已确认',
+                    'active': '进行中',
+                    'completed': '已完成',
+                    'cancelled': '已取消'
+                }[order.status] || order.status;
+                
+                return `
+                    <div class="order-card">
+                        <div class="order-img">
+                            ${order.image_url ? `<img src="${order.image_url}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">` : '<i class="fas fa-car fa-2x"></i>'}
+                        </div>
+                        <div style="flex: 1;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                                <h4 style="color: var(--secondary);">${order.brand} ${order.model} <span style="color: var(--text-light); font-weight: normal; font-size: 14px;">(#${order.id})</span></h4>
+                                <span class="status-badge ${statusClass}">● ${statusText}</span>
+                            </div>
+                            <div style="display: flex; gap: 20px; font-size: 13px; color: var(--text-light);">
+                                <span><i class="far fa-calendar"></i> ${order.start_date}</span>
+                                <i class="fas fa-arrow-right" style="font-size: 10px; align-self: center;"></i>
+                                <span><i class="far fa-calendar"></i> ${order.end_date}</span>
+                            </div>
+                            <p style="color: var(--text-light); font-size: 13px; margin-top: 8px;"><i class="fas fa-store"></i> ${order.store_name}</p>
+                        </div>
+                        <div style="text-align: right; border-left: 1px solid #f1f5f9; padding-left: 24px;">
+                            <div style="font-size: 18px; font-weight: bold; color: var(--secondary); margin-bottom: 8px;">¥ ${order.total_price}</div>
+                            <div style="font-size: 12px; color: var(--text-light);">${new Date(order.created_at).toLocaleString('zh-CN')}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 加载门店
+        async function loadStores() {
+            try {
+                const stores = await clientAPI.getCars();
+                const uniqueStores = [...new Map(stores.map(car => [car.store_name, {name: car.store_name, address: car.store_address}])).values()];
+                
+                const storeList = document.getElementById('storeList');
+                if(uniqueStores.length === 0) {
+                    storeList.innerHTML = '<p style="text-align: center; padding: 40px; color: var(--text-light);">暂无门店信息</p>';
+                    return;
+                }
+                
+                storeList.innerHTML = uniqueStores.map((store, index) => `
+                    <div class="store-item ${index === 0 ? 'active' : ''}">
+                        <h4>${store.name}</h4>
+                        <p style="font-size: 13px; color: var(--text-light); margin: 8px 0;"><i class="fas fa-location-arrow"></i> ${store.address || '地址信息'}</p>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px;">
+                            <span style="color: #16a34a; font-size: 12px; font-weight: 600;"><i class="fas fa-clock"></i> 营业中</span>
+                            ${index === 0 ? '<button class="btn btn-primary" style="padding: 6px 12px; font-size: 12px;">当前选择</button>' : '<button class="btn btn-outline" style="padding: 6px 12px; font-size: 12px;">设为门店</button>'}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                document.getElementById('storeList').innerHTML = 
+                    `<div class="alert alert-error">加载门店失败: ${error.message}</div>`;
+            }
+        }
+
+        // 加载个人资料
+        async function loadProfile() {
+            try {
+                const profile = await clientAPI.getProfile();
+                document.getElementById('userName').textContent = profile.username || '用户';
+                document.getElementById('profileName').textContent = profile.username || '用户';
+                document.getElementById('profileMeta').textContent = `注册于 ${new Date(profile.created_at).getFullYear()}年`;
+                document.getElementById('profileUsername').value = profile.username || '';
+                document.getElementById('profileEmail').value = profile.email || '';
+                document.getElementById('profilePhone').value = profile.phone || '';
+                document.getElementById('profileCreatedAt').textContent = profile.created_at ? 
+                    new Date(profile.created_at).toLocaleString('zh-CN') : '-';
+                
+                // 加载订单统计
+                const orders = await clientAPI.getMyOrders();
+                const totalOrders = orders.length;
+                const activeOrders = orders.filter(o => o.status === 'active' || o.status === 'confirmed' || o.status === 'pending').length;
+                
+                document.getElementById('totalOrdersStat').textContent = totalOrders;
+                document.getElementById('activeOrdersStat').textContent = activeOrders;
+                document.querySelectorAll('.stat-num')[0].textContent = totalOrders;
+                document.querySelectorAll('.stat-num')[1].textContent = activeOrders;
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">加载个人信息失败: ${error.message}</div>`;
+            }
+        }
+
+        // 编辑个人资料
+        function enableEdit() {
+            document.getElementById('profileEmail').readOnly = false;
+            document.getElementById('profilePhone').readOnly = false;
+            document.getElementById('profileEmail').style.border = '1px solid var(--border-color)';
+            document.getElementById('profilePhone').style.border = '1px solid var(--border-color)';
+            document.getElementById('saveProfileBtn').style.display = 'block';
+        }
+
+        // 保存个人资料
+        document.getElementById('profileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = {
+                email: document.getElementById('profileEmail').value,
+                phone: document.getElementById('profilePhone').value
+            };
+
+            try {
+                await clientAPI.updateProfile(formData);
+                document.getElementById('alertContainer').innerHTML = 
+                    '<div class="alert alert-success">更新成功！</div>';
+                document.getElementById('profileEmail').readOnly = true;
+                document.getElementById('profilePhone').readOnly = true;
+                document.getElementById('profileEmail').style.border = '1px solid transparent';
+                document.getElementById('profilePhone').style.border = '1px solid transparent';
+                document.getElementById('saveProfileBtn').style.display = 'none';
+            } catch (error) {
+                document.getElementById('alertContainer').innerHTML = 
+                    `<div class="alert alert-error">${error.message}</div>`;
+            }
+        });
+
+        // 退出登录
+        document.getElementById('logoutBtn').addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await clientAPI.logout();
+                window.location.href = 'login.html';
+            } catch (error) {
+                console.error('退出失败:', error);
+                window.location.href = 'login.html';
+            }
+        });
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', async () => {
+            // 检查登录状态
+            try {
+                await clientAPI.getProfile();
+                await loadProfile();
+                // 设置默认日期
+                const today = new Date();
+                const tomorrow = new Date(today);
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                document.getElementById('filterStartDate').value = today.toISOString().split('T')[0];
+                document.getElementById('filterEndDate').value = tomorrow.toISOString().split('T')[0];
+            } catch (error) {
+                window.location.href = 'login.html';
+            }
+        });
+
+        // 全局搜索
+        document.getElementById('globalSearch').addEventListener('keypress', (e) => {
+            if(e.key === 'Enter') {
+                showPage('list', document.querySelectorAll('.nav-link')[1]);
+                setTimeout(() => {
+                    const searchTerm = e.target.value.toLowerCase();
+                    const cars = document.querySelectorAll('.car-card');
+                    cars.forEach(card => {
+                        const text = card.textContent.toLowerCase();
+                        card.style.display = text.includes(searchTerm) ? 'block' : 'none';
+                    });
+                }, 100);
+            }
+        });
+    </script>
+</body>
+</html>
